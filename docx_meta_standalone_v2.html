@@ -448,6 +448,22 @@
     return serializeXml(doc);
   }
 
+  // custom.xml silinince ona ait içerik türü ve ilişki kayıtlarını da kaldırır.
+  function removeCustomRefs(entry) {
+    const isTypes = entry.name === "[Content_Types].xml";
+    const doc = parseXml(entry.bytes);
+    const nodes = [...doc.getElementsByTagNameNS("*", isTypes ? "Override" : "Relationship")];
+    let changed = false;
+    for (const el of nodes) {
+      const path = (el.getAttribute(isTypes ? "PartName" : "Target") || "").replace(/^\.?\//, "").toLowerCase();
+      if (path === "docprops/custom.xml") {
+        el.remove();
+        changed = true;
+      }
+    }
+    return changed ? { ...entry, bytes: serializeXml(doc) } : entry;
+  }
+
   async function handleFile(file) {
     if (!file) return;
     try {
@@ -526,6 +542,8 @@
           wroteApp = true;
         } else if (e.name === "docProps/custom.xml" && clearCustom) {
           continue;
+        } else if (clearCustom && (e.name === "[Content_Types].xml" || e.name === "_rels/.rels")) {
+          outEntries.push(removeCustomRefs(e));
         } else {
           outEntries.push(e);
         }
