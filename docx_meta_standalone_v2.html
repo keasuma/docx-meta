@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DOCX Meta Standalone v2</title>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --card-alt: #1e293b;
+    --border: #334155; --text: #f1f5f9; --muted: #94a3b8;
+    --accent: #38bdf8; --accent-hover: #0ea5e9;
+    --danger: #ef4444; --danger-hover: #dc2626;
+    --ok: #22c55e; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 24px 16px; line-height: 1.45; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header { margin-bottom: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 0.92rem; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    background: rgba(56,189,248,.15); color: var(--accent);
+    font-size: 0.75rem; font-weight: 600; margin-left: 8px; vertical-align: middle;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 16px;
+  }
+  .section-title { font-size: 0.98rem; font-weight: 600; color: var(--accent); margin: 0 0 12px; }
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: 12px; padding: 22px;
+    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+    background: #0f172a;
+  }
+  .dropzone.dragover { border-color: var(--accent); background: rgba(56,189,248,.08); }
+  .dropzone input { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  label.fld { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+  input[type="text"] {
+    width: 100%; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.9rem;
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  button {
+    padding: 10px 16px; border: none; border-radius: 9px; cursor: pointer;
+    font-weight: 600; font-size: 0.9rem; background: var(--accent); color: #082f49;
+    transition: background .15s, opacity .15s;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.secondary { background: var(--card-alt); color: var(--text); border: 1px solid var(--border); }
+  button.secondary:hover { background: #334155; }
+  button.danger { background: var(--danger); color: #fff; }
+  button.danger:hover { background: var(--danger-hover); }
+  .chk { display: inline-flex; align-items: center; gap: 7px; font-size: 0.88rem; cursor: pointer; }
+  .status { margin-top: 12px; font-size: 0.9rem; padding: 10px 12px; border-radius: 8px; display: none; }
+  .status.ok { display: block; background: rgba(34,197,94,.12); color: #86efac; border: 1px solid rgba(34,197,94,.3); }
+  .status.err { display: block; background: rgba(239,68,68,.12); color: #fca5a5; border: 1px solid rgba(239,68,68,.3); }
+  .status.info { display: block; background: rgba(56,189,248,.12); color: #7dd3fc; border: 1px solid rgba(56,189,248,.3); }
+  .meta-note { font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+  code { background: #0f172a; padding: 1px 5px; border-radius: 4px; font-size: 0.84em; }
+  .file-pill { margin-top: 10px; font-size: 0.88rem; color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>DOCX Meta Standalone v2 <span class="badge">%100 Çevrimdışı</span></h1>
+    <div class="sub">Sunucu veya ek kütüphane gerektirmez. Tüm işlemler doğrudan tarayıcınızda çalışır.</div>
+  </header>
+
+  <div class="card">
+    <div class="section-title">1. DOCX Dosyasını Yükle</div>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept=".docx">
+      <div><strong>Dosya seçmek için tıklayın</strong> veya <code>.docx</code> dosyasını buraya sürükleyin.</div>
+      <div class="meta-note">Dosyanız internet üzerinden hiçbir sunucuya gönderilmez.</div>
+      <div class="file-pill" id="filePill"></div>
+    </div>
+    <div class="row">
+      <button type="button" class="danger" id="quickCleanBtn" disabled>Hızlı Temizle (Kişisel İzleri Sil)</button>
+      <button type="button" class="secondary" id="wipeAllBtn" disabled>Tüm Alanları Sıfırla</button>
+      <button type="button" class="secondary" id="syncNowBtn" disabled>Tarihleri Şu Ana Ayarla</button>
+      <label class="chk"><input type="checkbox" id="clearCustom"> <code>custom.xml</code> sil</label>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">2. Core Meta Verileri (<code>docProps/core.xml</code>)</div>
+    <div class="grid" id="coreGrid"></div>
+    <div class="meta-note">Tarih formatı: <code>YYYY-MM-DDTHH:MM:SSZ</code> (örn. <code>2026-12-22T19:00:00Z</code>). Boş bırakılan etiketler XML'den temiz biçimde silinir.</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">3. App Meta Verileri (<code>docProps/app.xml</code>)</div>
+    <div class="grid" id="appGrid"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-top:0;">
+      <button type="button" id="saveBtn" disabled>Değişiklikleri Kaydet ve İndir (.docx)</button>
+      <span class="meta-note" id="customInfo" style="margin-top:0;"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const NS = {
+    cp: "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
+    dc: "http://purl.org/dc/elements/1.1/",
+    dcterms: "http://purl.org/dc/terms/",
+    xsi: "http://www.w3.org/2001/XMLSchema-instance",
+    ep: "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+  };
+
+  const CORE_FIELDS = [
+    { key: "title", pfx: "dc", label: "title (Başlık)" },
+    { key: "subject", pfx: "dc", label: "subject (Konu)" },
+    { key: "creator", pfx: "dc", label: "creator (Yazar)" },
+    { key: "keywords", pfx: "cp", label: "keywords (Anahtar Kelimeler)" },
+    { key: "description", pfx: "dc", label: "description (Açıklama)" },
+    { key: "lastModifiedBy", pfx: "cp", label: "lastModifiedBy (Son Düzenleyen)" },
+    { key: "revision", pfx: "cp", label: "revision (Düzeltme Sayısı)" },
+    { key: "created", pfx: "dcterms", label: "created (Oluşturulma Tarihi)", isDate: true },
+    { key: "modified", pfx: "dcterms", label: "modified (Değiştirilme Tarihi)", isDate: true },
+    { key: "lastPrinted", pfx: "cp", label: "lastPrinted (Son Yazdırma)" },
+    { key: "category", pfx: "cp", label: "category (Kategori)" },
+    { key: "contentStatus", pfx: "cp", label: "contentStatus (Durum)" },
+    { key: "language", pfx: "dc", label: "language (Dil)" },
+  ];
+
+  const APP_FIELDS = [
+    "Application", "AppVersion", "Company", "Manager", "Template",
+    "TotalTime", "Pages", "Words", "Characters", "Lines", "Paragraphs"
+  ];
+
+  let currentFile = null;
+  let currentEntries = null;
+
+  function buildInputs() {
+    const coreGrid = document.getElementById("coreGrid");
+    for (const f of CORE_FIELDS) {
+      const div = document.createElement("div");
+      const lbl = document.createElement("label");
+      lbl.className = "fld";
+      lbl.htmlFor = "core_" + f.key;
+      lbl.textContent = f.label;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.id = "core_" + f.key;
+      inp.placeholder = f.isDate ? "2026-12-22T19:00:00Z" : "";
+      div.append(lbl, inp);
+      coreGrid.appendChild(div);
+    }
+    const appGrid = document.getElementById("appGrid");
+    for (const key of APP_FIELDS) {
+      const div = document.createElement("div");
+      const lbl = document.createElement("label");
+      lbl.className = "fld";
+      lbl.htmlFor = "app_" + key;
+      lbl.textContent = key;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.id = "app_" + key;
+      div.append(lbl, inp);
+      appGrid.appendChild(div);
+    }
+  }
+  buildInputs();
+
+  function setStatus(msg, type = "info") {
+    const el = document.getElementById("status");
+    el.textContent = msg;
+    el.className = "status " + type;
+  }
+
+  function setButtonsEnabled(enabled) {
+    for (const id of ["quickCleanBtn", "wipeAllBtn", "syncNowBtn", "saveBtn"]) {
+      document.getElementById(id).disabled = !enabled;
+    }
+  }
+
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  async function deflateRaw(bytes) {
+    const cs = new CompressionStream("deflate-raw");
+    const writer = cs.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  }
+
+  async function inflateRaw(bytes) {
+    const ds = new DecompressionStream("deflate-raw");
+    const writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  }
+
+  async function readZip(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const dv = new DataView(buffer);
+    const td = new TextDecoder("utf-8");
+
+    let eocdOffset = -1;
+    const minOffset = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minOffset; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset === -1) throw new Error("Geçerli bir ZIP/DOCX arşivi değil (EOCD bulunamadı).");
+
+    const totalEntries = dv.getUint16(eocdOffset + 10, true);
+    let cdOffset = dv.getUint32(eocdOffset + 16, true);
+    const entries = [];
+
+    for (let i = 0; i < totalEntries; i++) {
+      if (dv.getUint32(cdOffset, true) !== 0x02014b50) throw new Error("Bozuk ZIP dizini.");
+      const method = dv.getUint16(cdOffset + 10, true);
+      const modTime = dv.getUint16(cdOffset + 12, true);
+      const modDate = dv.getUint16(cdOffset + 14, true);
+      const compSize = dv.getUint32(cdOffset + 20, true);
+      const nameLen = dv.getUint16(cdOffset + 28, true);
+      const extraLen = dv.getUint16(cdOffset + 30, true);
+      const commentLen = dv.getUint16(cdOffset + 32, true);
+      const externalAttr = dv.getUint32(cdOffset + 38, true);
+      const localHeaderOffset = dv.getUint32(cdOffset + 42, true);
+      const name = td.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      cdOffset += 46 + nameLen + extraLen + commentLen;
+
+      if (dv.getUint32(localHeaderOffset, true) !== 0x04034b50) throw new Error("Bozuk yerel ZIP başlığı.");
+      const lNameLen = dv.getUint16(localHeaderOffset + 26, true);
+      const lExtraLen = dv.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+      const compData = bytes.subarray(dataStart, dataStart + compSize);
+
+      let rawData;
+      if (method === 0) {
+        rawData = new Uint8Array(compData);
+      } else if (method === 8) {
+        rawData = await inflateRaw(compData);
+      } else {
+        throw new Error(`Desteklenmeyen sıkıştırma metodu (${method}) dosya: ${name}`);
+      }
+
+      entries.push({ name, bytes: rawData, modTime, modDate, externalAttr });
+    }
+    return entries;
+  }
+
+  async function writeZip(entries) {
+    const te = new TextEncoder();
+    const localParts = [];
+    const cdParts = [];
+    let offset = 0;
+
+    for (const e of entries) {
+      const nameBytes = te.encode(e.name);
+      const raw = e.bytes;
+      const crc = crc32(raw);
+      const isDir = e.name.endsWith("/") || raw.length === 0;
+      const method = isDir ? 0 : 8;
+      const comp = isDir ? raw : await deflateRaw(raw);
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const ldv = new DataView(lh.buffer);
+      ldv.setUint32(0, 0x04034b50, true);
+      ldv.setUint16(4, 20, true);
+      ldv.setUint16(6, 0x0800, true);
+      ldv.setUint16(8, method, true);
+      ldv.setUint16(10, e.modTime || 0, true);
+      ldv.setUint16(12, e.modDate || 0x5421, true);
+      ldv.setUint32(14, crc, true);
+      ldv.setUint32(18, comp.length, true);
+      ldv.setUint32(22, raw.length, true);
+      ldv.setUint16(26, nameBytes.length, true);
+      ldv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+
+      localParts.push(lh, comp);
+
+      const cd = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(cd.buffer);
+      cdv.setUint32(0, 0x02014b50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0x0800, true);
+      cdv.setUint16(10, method, true);
+      cdv.setUint16(12, e.modTime || 0, true);
+      cdv.setUint16(14, e.modDate || 0x5421, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, comp.length, true);
+      cdv.setUint32(24, raw.length, true);
+      cdv.setUint16(28, nameBytes.length, true);
+      cdv.setUint16(30, 0, true);
+      cdv.setUint16(32, 0, true);
+      cdv.setUint16(34, 0, true);
+      cdv.setUint16(36, 0, true);
+      cdv.setUint32(38, e.externalAttr || 0, true);
+      cdv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      cdParts.push(cd);
+
+      offset += lh.length + comp.length;
+    }
+
+    const cdSize = cdParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(8, entries.length, true);
+    edv.setUint16(10, entries.length, true);
+    edv.setUint32(12, cdSize, true);
+    edv.setUint32(16, offset, true);
+
+    return new Blob([...localParts, ...cdParts, eocd], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    });
+  }
+
+  const td = new TextDecoder("utf-8");
+  const te = new TextEncoder();
+
+  function parseXml(bytes) {
+    const text = td.decode(bytes).replace(/^\uFEFF/, "");
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.querySelector("parsererror")) throw new Error("XML ayrıştırma hatası.");
+    return doc;
+  }
+
+  function serializeXml(doc) {
+    let s = new XMLSerializer().serializeToString(doc);
+    if (!s.startsWith("<?xml")) {
+      s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + s;
+    }
+    return te.encode(s);
+  }
+
+  function findByLocalNS(doc, nsUri, localName) {
+    const list = doc.getElementsByTagNameNS(nsUri, localName);
+    return list.length ? list[0] : null;
+  }
+
+  function loadFieldsFromEntries(entries) {
+    const coreEntry = entries.find(e => e.name === "docProps/core.xml");
+    if (coreEntry) {
+      const doc = parseXml(coreEntry.bytes);
+      for (const f of CORE_FIELDS) {
+        const el = findByLocalNS(doc, NS[f.pfx], f.key);
+        document.getElementById("core_" + f.key).value = el ? (el.textContent || "") : "";
+      }
+    } else {
+      for (const f of CORE_FIELDS) document.getElementById("core_" + f.key).value = "";
+    }
+
+    const appEntry = entries.find(e => e.name === "docProps/app.xml");
+    if (appEntry) {
+      const doc = parseXml(appEntry.bytes);
+      for (const key of APP_FIELDS) {
+        const el = findByLocalNS(doc, NS.ep, key);
+        document.getElementById("app_" + key).value = el ? (el.textContent || "") : "";
+      }
+    } else {
+      for (const key of APP_FIELDS) document.getElementById("app_" + key).value = "";
+    }
+
+    const hasCustom = entries.some(e => e.name === "docProps/custom.xml");
+    document.getElementById("customInfo").textContent = hasCustom
+      ? "Dosyada docProps/custom.xml mevcut."
+      : "Dosyada custom.xml bulunmuyor.";
+  }
+
+  function buildUpdatedCore(existingEntry) {
+    let doc;
+    if (existingEntry) {
+      doc = parseXml(existingEntry.bytes);
+    } else {
+      doc = new DOMParser().parseFromString(
+        `<cp:coreProperties xmlns:cp="${NS.cp}" xmlns:dc="${NS.dc}" xmlns:dcterms="${NS.dcterms}" xmlns:xsi="${NS.xsi}"/>`,
+        "application/xml"
+      );
+    }
+    const root = doc.documentElement;
+    for (const f of CORE_FIELDS) {
+      const val = document.getElementById("core_" + f.key).value.trim();
+      let el = findByLocalNS(doc, NS[f.pfx], f.key);
+      if (!val) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        continue;
+      }
+      if (!el) {
+        el = doc.createElementNS(NS[f.pfx], `${f.pfx}:${f.key}`);
+        if (f.isDate) el.setAttributeNS(NS.xsi, "xsi:type", "dcterms:W3CDTF");
+        root.appendChild(el);
+      }
+      el.textContent = val;
+    }
+    return serializeXml(doc);
+  }
+
+  function buildUpdatedApp(existingEntry) {
+    let doc;
+    if (existingEntry) {
+      doc = parseXml(existingEntry.bytes);
+    } else {
+      doc = new DOMParser().parseFromString(
+        `<Properties xmlns="${NS.ep}"/>`,
+        "application/xml"
+      );
+    }
+    const root = doc.documentElement;
+    for (const key of APP_FIELDS) {
+      const val = document.getElementById("app_" + key).value.trim();
+      let el = findByLocalNS(doc, NS.ep, key);
+      if (!val) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        continue;
+      }
+      if (!el) {
+        el = doc.createElementNS(NS.ep, key);
+        root.appendChild(el);
+      }
+      el.textContent = val;
+    }
+    return serializeXml(doc);
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    try {
+      if (!("DecompressionStream" in window) || !("CompressionStream" in window)) {
+        throw new Error("Tarayıcınız DecompressionStream/CompressionStream desteklemiyor. Güncel Chrome/Edge/Firefox kullanın.");
+      }
+      currentFile = file;
+      const buf = await file.arrayBuffer();
+      currentEntries = await readZip(buf);
+      loadFieldsFromEntries(currentEntries);
+      document.getElementById("filePill").textContent = `Seçili dosya: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      setButtonsEnabled(true);
+      setStatus("Meta veriler başarıyla okundu.", "ok");
+    } catch (e) {
+      setButtonsEnabled(false);
+      setStatus("Hata: " + e.message, "err");
+    }
+  }
+
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+  dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById("quickCleanBtn").addEventListener("click", () => {
+    document.getElementById("core_creator").value = "";
+    document.getElementById("core_lastModifiedBy").value = "";
+    document.getElementById("core_revision").value = "1";
+    document.getElementById("core_lastPrinted").value = "";
+    document.getElementById("app_Company").value = "";
+    document.getElementById("app_Manager").value = "";
+    document.getElementById("app_TotalTime").value = "0";
+    document.getElementById("clearCustom").checked = true;
+    setStatus("Kişisel/iz bırakan alanlar temizlik için hazırlandı. Kaydetmek için indirme butonuna tıklayın.", "info");
+  });
+
+  document.getElementById("wipeAllBtn").addEventListener("click", () => {
+    for (const f of CORE_FIELDS) document.getElementById("core_" + f.key).value = f.key === "revision" ? "1" : "";
+    for (const key of APP_FIELDS) document.getElementById("app_" + key).value = "";
+    document.getElementById("clearCustom").checked = true;
+    setStatus("Tüm meta veri alanları sıfırlandı. İndirmek için 'Kaydet ve İndir' butonuna tıklayın.", "info");
+  });
+
+  document.getElementById("syncNowBtn").addEventListener("click", () => {
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    document.getElementById("core_created").value = nowIso;
+    document.getElementById("core_modified").value = nowIso;
+    setStatus(`Tarihler şu ana ayarlandı: ${nowIso}`, "info");
+  });
+
+  document.getElementById("saveBtn").addEventListener("click", async () => {
+    if (!currentEntries || !currentFile) return;
+    try {
+      const clearCustom = document.getElementById("clearCustom").checked;
+      const coreOld = currentEntries.find(e => e.name === "docProps/core.xml");
+      const appOld = currentEntries.find(e => e.name === "docProps/app.xml");
+      const newCore = buildUpdatedCore(coreOld);
+      const newApp = buildUpdatedApp(appOld);
+
+      const outEntries = [];
+      let wroteCore = false, wroteApp = false;
+
+      for (const e of currentEntries) {
+        if (e.name === "docProps/core.xml") {
+          outEntries.push({ ...e, bytes: newCore });
+          wroteCore = true;
+        } else if (e.name === "docProps/app.xml") {
+          outEntries.push({ ...e, bytes: newApp });
+          wroteApp = true;
+        } else if (e.name === "docProps/custom.xml" && clearCustom) {
+          continue;
+        } else {
+          outEntries.push(e);
+        }
+      }
+      if (!wroteCore) outEntries.push({ name: "docProps/core.xml", bytes: newCore, modTime: 0, modDate: 0x5421, externalAttr: 0 });
+      if (!wroteApp) outEntries.push({ name: "docProps/app.xml", bytes: newApp, modTime: 0, modDate: 0x5421, externalAttr: 0 });
+
+      const blob = await writeZip(outEntries);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = currentFile.name.replace(/\.docx$/i, "") + "_cleaned.docx";
+      a.click();
+      setStatus("Güncellenmiş .docx dosyası oluşturuldu ve indirildi.", "ok");
+    } catch (e) {
+      setStatus("Kaydetme hatası: " + e.message, "err");
+    }
+  });
+})();
+</script>
+</body>
+</html>
